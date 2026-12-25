@@ -1,0 +1,2 @@
+# Repositório local da ISO: permite instalar sem internet (UEFI)
+grub-efi grub-efi-amd64-signed shim-signed

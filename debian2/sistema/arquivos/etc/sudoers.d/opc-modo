@@ -1,0 +1,1 @@
+%sudo ALL=(root) NOPASSWD: /usr/local/sbin/opc-modo grafico, /usr/local/sbin/opc-modo texto

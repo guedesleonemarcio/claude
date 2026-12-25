@@ -1,0 +1,75 @@
+#!/bin/bash
+# Instala o Guest Additions da Oracle e compila os módulos para o kernel da ISO.
+#
+# Os scripts da Oracle perguntam ao sistema qual é o kernel em uso e tentam
+# carregar módulos. Dentro do chroot, isso atingiria a VM que está construindo.
+# Por isso eles rodam vendo comandos substitutos, colocados antes no PATH.
+set -euo pipefail
+
+kernel=$(find /lib/modules -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -1)
+test -d "/lib/modules/$kernel/build" || { echo "Faltam os cabeçalhos do kernel $kernel"; exit 1; }
+
+falsos=/opc-build/bin
+mkdir -p "$falsos"
+cat > "$falsos/uname" <<FIM
+#!/bin/sh
+[ "\$*" = "-r" ] && { echo "$kernel"; exit 0; }
+exec /usr/bin/uname "\$@"
+FIM
+for c in lsmod modprobe rmmod systemctl; do
+    printf '#!/bin/sh\nexit %s\n' "$([ $c = systemctl ] && echo 1 || echo 0)" > "$falsos/$c"
+done
+chmod 755 "$falsos"/*
+export PATH="$falsos:$PATH" TARGET_VER="$kernel"
+
+# O instalador devolve 1 quando o módulo não está carregado, o que aqui é o
+# esperado. O resultado real é conferido no fim.
+INSTALL_NO_MODULE_BUILDS=1 sh /opc-build/VBoxLinuxAdditions.run --nox11 -- --force || true
+/sbin/rcvboxadd quicksetup "$kernel" || true
+
+for m in vboxguest vboxsf; do
+    if ! ls "/lib/modules/$kernel/misc/$m.ko"* >/dev/null 2>&1; then
+        echo "O módulo $m não foi compilado para $kernel:"
+        cat /var/log/vboxadd-setup.log || true
+        exit 1
+    fi
+done
+
+# O vboxvideo da Oracle (7.2.22 e 7.2.24) não compila no kernel 6.12.122 do
+# Debian. O kernel já traz o seu próprio vboxvideo, que é usado nesse caso.
+if ! ls "/lib/modules/$kernel/misc/vboxvideo.ko"* >/dev/null 2>&1; then
+    echo "vboxvideo da Oracle indisponível; usando o do kernel."
+    test -n "$(find "/lib/modules/$kernel/kernel" -name 'vboxvideo.ko*')"
+    sed -i '/vboxvideo/d' /etc/depmod.d/vboxvideo-upstream.conf
+fi
+/usr/sbin/depmod "$kernel"
+test -x /usr/sbin/VBoxService
+test -x /usr/bin/VBoxClient
+
+# Recompila os módulos quando um kernel novo é instalado
+mkdir -p /etc/kernel/postinst.d /etc/kernel/prerm.d
+cat > /etc/kernel/postinst.d/vboxadd <<'FIM'
+#!/bin/sh
+/sbin/rcvboxadd quicksetup "$1"
+exit 0
+FIM
+cat > /etc/kernel/prerm.d/vboxadd <<'FIM'
+#!/bin/sh
+rm -f /lib/modules/"$1"/misc/vboxguest.ko* /lib/modules/"$1"/misc/vboxsf.ko* /lib/modules/"$1"/misc/vboxvideo.ko*
+rmdir /lib/modules/"$1"/misc 2>/dev/null || true
+exit 0
+FIM
+chmod 755 /etc/kernel/postinst.d/vboxadd /etc/kernel/prerm.d/vboxadd
+
+# Troca os scripts de init genéricos pelas unidades systemd incluídas na
+# imagem, que só iniciam dentro do VirtualBox (e não no computador real).
+for s in vboxadd vboxadd-service; do
+    rm -f "/etc/init.d/$s" /etc/rc?.d/[SK]??"$s"
+    /usr/bin/systemctl enable "$s.service"
+done
+
+# Fora do VirtualBox, não mostra o aviso de que o serviço está parado
+sed -i 's/^\( *\)notify-send .*/\1:/' /opt/VBoxGuestAdditions-*/other/98vboxadd-xclient
+
+. /opc-build/config.sh
+usermod -aG vboxsf "$USUARIO"

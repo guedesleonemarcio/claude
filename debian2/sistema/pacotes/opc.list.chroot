@@ -1,0 +1,35 @@
+# Base
+sudo locales console-setup keyboard-configuration kbd gpm bash-completion
+systemd-timesyncd ca-certificates curl wget nano less htop file rsync
+pciutils usbutils lm-sensors zip unzip ntfs-3g exfatprogs dosfstools
+
+# Rede cabeada e Wi-Fi (nmtui, nmcli e ícone no painel)
+network-manager network-manager-applet wpasupplicant iw rfkill wireless-regdb
+iputils-ping
+firmware-iwlwifi firmware-realtek firmware-atheros firmware-ath9k-htc
+firmware-brcm80211 firmware-mediatek firmware-libertas firmware-misc-nonfree
+
+# Acesso remoto
+openssh-server openssh-client
+
+# AMD Radeon RX 580 (Polaris): driver amdgpu do kernel + firmware + Mesa
+firmware-amd-graphics xserver-xorg-video-amdgpu
+libgl1-mesa-dri mesa-vulkan-drivers mesa-va-drivers
+mesa-utils vulkan-tools vainfo radeontop nvtop
+
+# Microcódigo do processador
+intel-microcode amd64-microcode
+
+# XFCE
+xserver-xorg xserver-xorg-input-libinput xinit x11-xserver-utils
+xfce4 xfce4-goodies lightdm lightdm-gtk-greeter
+mate-polkit gvfs-backends xdg-user-dirs libnotify-bin
+pipewire-audio pavucontrol fonts-noto-core
+firefox-esr firefox-esr-l10n-pt-br
+
+# Instalador gráfico
+calamares calamares-settings-debian btrfs-progs
+grub-common grub2-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober
+
+# Compilação dos módulos do VirtualBox (também a cada kernel novo)
+gcc make perl bzip2 xz-utils linux-headers-amd64

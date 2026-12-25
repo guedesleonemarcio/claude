@@ -1,0 +1,14 @@
+[Unit]
+Description=VirtualBox Guest Additions: módulos do kernel
+ConditionVirtualization=oracle
+Before=display-manager.service vboxadd-service.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutSec=5min
+ExecStart=/sbin/rcvboxadd start
+ExecStop=/sbin/rcvboxadd stop
+
+[Install]
+WantedBy=multi-user.target

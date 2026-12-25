@@ -1,0 +1,13 @@
+[Unit]
+Description=VirtualBox Guest Additions: serviço do convidado
+ConditionVirtualization=oracle
+Requires=vboxadd.service
+After=vboxadd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/VBoxService --foreground
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

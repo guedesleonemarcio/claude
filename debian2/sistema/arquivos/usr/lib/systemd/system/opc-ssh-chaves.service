@@ -1,0 +1,14 @@
+# As chaves não vão na ISO, senão todas as máquinas teriam as mesmas. O
+# sshd-keygen do Debian só roda no "primeiro boot" do systemd, condição que não
+# se cumpre após o Calamares; esta unidade cria as chaves sempre que faltarem.
+[Unit]
+Description=Cria as chaves do servidor SSH
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A
+
+[Install]
+WantedBy=ssh.service

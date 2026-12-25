@@ -1,0 +1,2 @@
+# Repositório local da ISO: instalação com disco criptografado
+cryptsetup cryptsetup-initramfs keyutils

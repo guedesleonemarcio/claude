@@ -1,0 +1,12 @@
+#!/bin/sh
+# Acrescenta ao GRUB do sistema instalado uma entrada que já abre o XFCE.
+# Reaproveita a entrada principal do 10_linux, trocando título, id e alvo.
+set -e
+GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT systemd.unit=graphical.target"
+export GRUB_CMDLINE_LINUX_DEFAULT
+/etc/grub.d/10_linux 2>/dev/null | awk '
+    /^menuentry / { dentro = 1
+        sub(/^menuentry \047[^\047]*\047/, "menuentry \047Debian - modo gráfico (XFCE)\047")
+        sub(/gnulinux-simple-/, "gnulinux-grafico-") }
+    dentro { print }
+    dentro && /^}/ { exit }'

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Abre o Calamares quando a ISO foi iniciada por "Instalar no disco" no GRUB
+# ou quando se digitou "instalar" no modo texto.
+test -d /run/live/medium || exit 0
+if [ -e /run/opc-instalar ]; then
+    sudo rm -f /run/opc-instalar
+elif ! grep -qw opc.instalar /proc/cmdline; then
+    exit 0
+fi
+sleep 3    # espera o painel e o gerenciador de janelas do XFCE
+exec calamares-install-debian

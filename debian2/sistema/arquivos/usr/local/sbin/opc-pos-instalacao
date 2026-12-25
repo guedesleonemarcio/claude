@@ -1,0 +1,28 @@
+#!/bin/sh
+# Último passo do Calamares, executado dentro do sistema recém-instalado.
+set -e
+
+comp="main contrib non-free non-free-firmware"
+cat > /etc/apt/sources.list <<FIM
+deb http://deb.debian.org/debian trixie $comp
+deb http://deb.debian.org/debian trixie-updates $comp
+deb http://security.debian.org/debian-security trixie-security $comp
+FIM
+
+nome=$(cat /etc/hostname)
+cat > /etc/hosts <<FIM
+127.0.0.1	localhost
+127.0.1.1	$nome
+
+::1	localhost ip6-localhost ip6-loopback
+ff02::1	ip6-allnodes
+ff02::2	ip6-allrouters
+FIM
+
+systemctl set-default multi-user.target
+
+# Itens que só fazem sentido na ISO
+rm -f /etc/xdg/autostart/opc-instalador.desktop /usr/local/bin/opc-abrir-instalador \
+      /usr/local/bin/instalar /usr/local/sbin/opc-pos-instalacao
+
+update-grub

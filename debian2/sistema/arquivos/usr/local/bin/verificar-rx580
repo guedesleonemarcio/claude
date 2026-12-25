@@ -1,0 +1,48 @@
+#!/bin/bash
+# Confere se a AMD Radeon RX 580 está ativa e com a memória de vídeo completa.
+SYS="${SYS:-/sys}"      # outro valor só para testes
+falhas=0
+ok()    { printf '  [ok]    %s\n' "$*"; }
+falta() { printf '  [FALTA] %s\n' "$*"; falhas=$((falhas + 1)); }
+
+placa=""
+for d in "$SYS"/bus/pci/devices/*; do
+    [[ $(cat "$d/vendor" 2>/dev/null) == 0x1002 ]] || continue
+    # 67df: RX 470/480/570/580; 6fdf: RX 580 2048SP
+    case "$(cat "$d/device" 2>/dev/null)" in 0x67df|0x6fdf) placa=$d; break ;; esac
+done
+
+if [[ -z $placa ]]; then
+    echo "Nenhuma RX 580 encontrada neste computador."
+    if [[ $(systemd-detect-virt 2>/dev/null) == oracle ]]; then
+        echo "Normal no VirtualBox: a VM usa um vídeo virtual, não a sua placa."
+    fi
+    exit 1
+fi
+echo "Placa em ${placa##*/}:"
+
+driver=$(basename "$(readlink "$placa/driver")" 2>/dev/null)
+if [[ $driver == amdgpu ]]; then ok "driver amdgpu em uso"
+else falta "driver amdgpu (em uso: ${driver:-nenhum}). Não inicie pelo modo de segurança."; fi
+
+vram=$(cat "$placa/mem_info_vram_total" 2>/dev/null || echo 0)
+mb=$((vram / 1048576))
+if (( mb >= 8000 )); then ok "memória de vídeo: $mb MB"
+elif (( mb > 0 )); then falta "8 GB de memória de vídeo (o driver informa $mb MB)"
+else falta "leitura da memória de vídeo"; fi
+
+for t in "$placa"/hwmon/hwmon*/temp1_input; do
+    [[ -r $t ]] && ok "temperatura: $(($(cat "$t") / 1000)) °C"
+done
+
+if vulkaninfo --summary 2>/dev/null | grep -qi 'deviceName.*\(polaris\|RX 5[78]0\|RX 4[78]0\)'; then ok "Vulkan (RADV)"
+else falta "Vulkan"; fi
+
+no=$(find "$placa/drm" -maxdepth 1 -name 'renderD*' -printf '%f\n' 2>/dev/null | head -1)
+if [[ -n $no ]] && vainfo --display drm --device "/dev/dri/$no" 2>/dev/null | grep -q VAProfileH264; then ok "vídeo por hardware (VA-API)"
+else falta "vídeo por hardware (VA-API)"; fi
+
+if (( falhas )); then
+    echo; echo "Mensagens do driver: sudo dmesg | grep -i amdgpu"; exit 1
+fi
+echo; echo "Tudo certo. Uso em tempo real: nvtop"

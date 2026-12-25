@@ -1,0 +1,36 @@
+#!/bin/bash
+# Idioma, teclado, usuário e início em modo texto.
+set -euo pipefail
+. /opc-build/config.sh
+
+# Idioma e fuso
+sed -i "s/^# *\($IDIOMA UTF-8\)/\1/; s/^# *\(en_US.UTF-8 UTF-8\)/\1/" /etc/locale.gen
+locale-gen
+update-locale LANG="$IDIOMA"
+ln -sf "/usr/share/zoneinfo/$FUSO" /etc/localtime
+echo "$FUSO" > /etc/timezone
+
+# Teclado (console e Xorg)
+cat > /etc/default/keyboard <<FIM
+XKBMODEL="$TECLADO_MODELO"
+XKBLAYOUT="$TECLADO_LAYOUT"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+FIM
+
+# Usuário: fica na própria imagem, então vale na ISO e no sistema instalado
+useradd -m -u 1000 -s /bin/bash -c "$USUARIO" "$USUARIO"
+echo "$USUARIO:$SENHA" | chpasswd
+passwd -l root
+for g in sudo adm audio video render input cdrom dip plugdev netdev; do
+    if getent group "$g" >/dev/null; then usermod -aG "$g" "$USUARIO"; fi
+done
+
+echo "$NOME_MAQUINA" > /etc/hostname
+visudo -c
+
+# Inicia em modo texto; o LightDM só sobe quando for pedido o modo gráfico
+systemctl set-default multi-user.target
+systemctl enable NetworkManager.service gpm.service lightdm.service \
+    ssh.service opc-ssh-chaves.service

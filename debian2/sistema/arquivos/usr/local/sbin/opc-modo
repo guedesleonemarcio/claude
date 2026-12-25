@@ -1,0 +1,21 @@
+#!/bin/sh
+# Alterna entre modo texto e gráfico. Chamado por: grafico, texto, instalar
+case "$1" in
+    grafico)
+        systemctl start graphical.target
+        ;;
+    texto)
+        # Fora da sessão gráfica: ela é encerrada junto com o LightDM
+        systemd-run --quiet --collect sh -c 'systemctl stop display-manager.service; chvt 1'
+        ;;
+    instalar)
+        test -d /run/live/medium || { echo "O sistema já está instalado."; exit 1; }
+        echo "Entre com seu usuário e senha; o instalador abre em seguida."
+        touch /run/opc-instalar
+        systemctl restart display-manager.service
+        ;;
+    *)
+        echo "Uso: opc-modo grafico|texto|instalar" >&2
+        exit 2
+        ;;
+esac

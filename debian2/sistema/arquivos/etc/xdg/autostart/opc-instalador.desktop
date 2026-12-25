@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Instalador do Debian OPC
+Exec=/usr/local/bin/opc-abrir-instalador
+OnlyShowIn=XFCE;
+NoDisplay=true
