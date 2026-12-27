@@ -1,0 +1,49 @@
+#!/bin/bash
+# Mostra se a Radeon RX 580 foi reconhecida e se o driver está completo.
+falhas=0
+bom()  { printf '  [ ok ] %s\n' "$*"; }
+ruim() { printf '  [FALHA] %s\n' "$*"; falhas=$((falhas + 1)); }
+
+placa=''
+for d in /sys/bus/pci/devices/*; do
+    [[ $(< "$d/vendor") == 0x1002 && $(< "$d/class") == 0x03* ]] || continue
+    placa=$d
+    [[ $(< "$d/device") == 0x67df || $(< "$d/device") == 0x6fdf ]] && break
+done
+if [[ -z $placa ]]; then
+    echo "Nenhuma placa AMD encontrada. Vídeo presente:"
+    lspci -nn | grep -iE 'vga|3d|display'
+    echo "Em uma VM isto é o esperado: a RX 580 só aparece no computador real ou com repasse de PCI."
+    exit 1
+fi
+
+echo "Placa: $(lspci -s "${placa##*/}" | cut -d: -f3-)"
+case $(< "$placa/device") in
+    0x67df|0x6fdf) bom "é uma Polaris 10/20 (RX 470/480/570/580/590)" ;;
+    *) echo "  [aviso] é AMD, mas não é da família da RX 580" ;;
+esac
+
+driver=$(basename "$(readlink "$placa/driver" 2>/dev/null)")
+if [[ $driver == amdgpu ]]; then bom "driver do kernel: amdgpu"; else ruim "driver do kernel: ${driver:-nenhum}"; fi
+if compgen -G "$placa/drm/card*" > /dev/null; then bom "saída de vídeo: $(basename "$(compgen -G "$placa/drm/card*" | head -n 1)")"; else ruim "sem dispositivo DRM"; fi
+if [[ -r $placa/mem_info_vram_total ]]; then bom "memória de vídeo: $(( $(< "$placa/mem_info_vram_total") / 1048576 )) MB"; fi
+for t in "$placa"/hwmon/hwmon*/temp1_input; do
+    [[ -r $t ]] && bom "temperatura: $(( $(< "$t") / 1000 )) graus"
+done
+
+mensagens=$(dmesg 2>/dev/null || sudo -n dmesg 2>/dev/null)
+if [[ -z $mensagens ]]; then echo "  [aviso] rode com sudo para conferir os erros do kernel"
+elif grep -iE 'amdgpu.*(failed to load firmware|direct firmware load.*failed|\*ERROR\*)' <<< "$mensagens" | tail -n 5 | grep .; then ruim "há erros do amdgpu no kernel (acima)"
+else bom "sem erros do amdgpu no kernel"; fi
+
+if [[ -n $DISPLAY ]] && command -v glxinfo > /dev/null; then
+    motor=$(glxinfo 2>/dev/null | sed -n 's/^OpenGL renderer string: //p')
+    case $motor in
+        *AMD*|*Radeon*) bom "OpenGL: $motor" ;;
+        *) ruim "OpenGL sem aceleração: ${motor:-sem resposta}" ;;
+    esac
+else
+    echo "  [aviso] para testar OpenGL, rode este comando dentro do XFCE"
+fi
+echo
+if ((falhas)); then echo "$falhas problema(s)."; exit 1; else echo "Tudo certo com a placa."; fi

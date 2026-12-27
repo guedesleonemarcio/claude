@@ -1,0 +1,7 @@
+# /etc/bashrc: shells interativos
+[[ $- == *i* ]] || return
+shopt -s checkwinsize histappend
+HISTCONTROL=ignoreboth HISTSIZE=5000
+alias ls='ls --color=auto' ll='ls -lh' la='ls -lhA' grep='grep --color=auto'
+if ((EUID == 0)); then PS1='\[\e[1;31m\]\u@\h\[\e[0m\] \w # '
+else PS1='\[\e[1;32m\]\u@\h\[\e[0m\] \w \$ '; fi

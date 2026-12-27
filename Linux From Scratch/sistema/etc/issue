@@ -1,0 +1,8 @@
+
+\e[1;36m@NOME_DISTRO@ @VERSAO_DISTRO@\e[0m  (\l)
+
+  Depois de entrar:   grafico           abre o XFCE
+                      nmtui             redes e Wi-Fi
+                      bluetoothctl      aparelhos Bluetooth
+                      verificar-rx580   testa a placa AMD
+

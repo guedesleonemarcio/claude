@@ -1,0 +1,37 @@
+#!/bin/bash
+# Abre o ambiente gráfico XFCE a partir do modo texto.
+# Ao sair do XFCE (menu > Encerrar sessão, ou o comando "texto") volta para cá.
+if [[ -n $DISPLAY ]]; then
+    echo "O modo gráfico já está aberto. Para voltar ao texto: texto"
+    exit 0
+fi
+if ((EUID == 0)); then
+    echo "Entre com o seu usuário, não com o root, e rode: grafico" >&2
+    exit 1
+fi
+case $(tty) in
+    /dev/tty[0-9]*) ;;
+    *) echo "Rode este comando direto no console (Ctrl+Alt+F2), não por SSH ou serial." >&2; exit 1 ;;
+esac
+if ! compgen -G '/dev/dri/card*' > /dev/null; then
+    echo "Nenhuma placa de vídeo com driver ativo. Reinicie e escolha o modo de segurança de vídeo no GRUB." >&2
+    exit 1
+fi
+
+registro=${XDG_STATE_HOME:-$HOME/.local/state}/grafico.log
+mkdir -p "$(dirname "$registro")"
+inicio=$SECONDS
+startx /usr/libexec/opc/sessao-xfce > "$registro" 2>&1
+codigo=$?
+if ((codigo != 0)) && grep -qE 'Fatal server error|no screens found|unable to connect to X server' "$registro"; then
+    echo "O modo gráfico não abriu. Últimas mensagens:"
+    grep -E '\(EE\)|Fatal|unable' "$registro" | tail -n 12
+    echo "Registro completo: $registro"
+    exit 1
+fi
+if ((SECONDS - inicio < 10)); then      # fechou sozinho: não voltar ao texto calado
+    echo "O modo gráfico fechou logo depois de abrir (código $codigo). Últimas mensagens:"
+    tail -n 12 "$registro"
+    echo "Registro completo: $registro"
+    exit 1
+fi

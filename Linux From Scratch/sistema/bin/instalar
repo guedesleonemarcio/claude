@@ -1,0 +1,433 @@
+#!/bin/bash
+# Instalador do @NOME_DISTRO@. Uso: sudo instalar [disco|particao]
+# Sem perguntas (APAGA o disco indicado; a senha é lida da entrada padrão):
+#   sudo instalar auto /dev/sdX USUARIO COMPUTADOR
+set -euo pipefail
+export PATH=/usr/bin:/usr/sbin
+
+TITULO="@NOME_DISTRO@ @VERSAO_DISTRO@ - instalador"
+ORIGEM=/run/live/sistema
+ALVO=/mnt/opc-instalacao
+LOG=/run/instalador.log
+USUARIO_ISO="@USUARIO@"
+MIN_GB=12
+
+((EUID == 0)) || exec sudo "$0" "$@"
+[[ -x $ORIGEM/usr/bin/bash ]] || { echo "O instalador só funciona com o sistema iniciado pela ISO." >&2; exit 1; }
+: > "$LOG"
+chmod 600 "$LOG"
+
+tela()   { whiptail --title "$TITULO" --backtitle "@NOME_DISTRO@" "$@" 3>&1 1>&2 2>&3; }
+AUTO=nao
+[[ ${1:-} != auto ]] || AUTO=sim
+
+avisar() { tela --msgbox "$1" 16 74 || true; }
+desistir() { trap - EXIT; desmontar; clear; echo "Instalação cancelada. ${1:-}"; exit 1; }
+
+desmontar() {
+    [[ -z ${COPIA:-} ]] || kill "$COPIA" 2>/dev/null || true
+    if mountpoint -q "$ALVO"; then umount -R "$ALVO" 2>/dev/null || umount -Rl "$ALVO" 2>/dev/null || true; fi
+}
+ao_sair() {
+    local codigo=$?
+    trap - EXIT
+    desmontar
+    ((codigo == 0)) && return
+    if [[ $AUTO == sim ]]; then
+        echo "A instalação falhou em: ${PASSO:-início} (código $codigo)" >&2
+        tail -n 12 "$LOG" >&2
+        return
+    fi
+    whiptail --title "$TITULO" --scrolltext --msgbox "A instalação falhou em: ${PASSO:-início} (código $codigo)
+
+Últimas mensagens:
+$(tail -n 12 "$LOG" | cut -c1-200)
+
+Registro completo: $LOG" 22 76 || true
+    clear
+    echo "Instalação interrompida. Registro: $LOG"
+}
+trap ao_sair EXIT
+
+UEFI=nao
+[[ -d /sys/firmware/efi ]] && UEFI=sim
+
+# --- discos ---------------------------------------------------------------------
+
+# Discos que a própria sessão ao vivo está usando nunca aparecem na lista.
+discos_em_uso() {
+    local fonte
+    fonte=$(findmnt -no SOURCE /run/live/midia 2>/dev/null) || return 0
+    [[ -b $fonte ]] || return 0
+    # O disco inteiro da mídia, com todas as partições dele.
+    fonte=$(lsblk -nrspo NAME,TYPE "$fonte" | awk '$2=="disk" || $2=="rom" {print $1; exit}')
+    [[ -z $fonte ]] || lsblk -nrpo NAME "$fonte"
+}
+
+escolher_disco() {
+    local nome bytes modelo usados itens=()
+    usados=$(discos_em_uso)
+    while read -r nome bytes modelo; do
+        grep -qxF "$nome" <<< "$usados" && continue
+        [[ $nome == /dev/zram* || $nome == /dev/ram* || $nome == /dev/loop* ]] && continue
+        ((bytes >= MIN_GB * 1000000000)) || continue
+        itens+=("$nome" "$((bytes / 1000000000)) GB  ${modelo:-sem nome}")
+    done < <(lsblk -dbnrpo NAME,SIZE,MODEL,TYPE,RO | awk '$NF==0 && $(NF-1)=="disk" {NF-=2; print}' | sed 's/\\x20/ /g')
+    ((${#itens[@]})) || { avisar "Nenhum disco com pelo menos $MIN_GB GB foi encontrado."; desistir "Sem disco."; }
+    DISCO=$(tela --menu "Em qual disco instalar? TODO o conteúdo dele será apagado." 18 74 8 "${itens[@]}") || desistir
+}
+
+escolher_particao() {
+    local nome bytes tipo rotulo usados itens=()
+    usados=$(discos_em_uso)
+    while read -r nome bytes; do
+        grep -qxF "$nome" <<< "$usados" && continue
+        [[ -z $(lsblk -nro MOUNTPOINT "$nome" | tr -d '\n') ]] || continue
+        ((bytes >= MIN_GB * 1000000000)) || continue
+        tipo=$(blkid -s TYPE -o value "$nome" || true)
+        rotulo=$(blkid -s LABEL -o value "$nome" || true)
+        itens+=("$nome" "$((bytes / 1000000000)) GB  ${tipo:-vazia}  $rotulo")
+    done < <(lsblk -bnrpo NAME,SIZE,TYPE | awk '$3=="part" {print $1, $2}')
+    if ((${#itens[@]} == 0)); then
+        avisar "Nenhuma partição livre com pelo menos $MIN_GB GB.
+
+Crie uma partição vazia antes (por exemplo com o comando cfdisk) e rode o instalador de novo."
+        desistir "Sem partição."
+    fi
+    RAIZ_DEV=$(tela --menu "Em qual partição instalar? Só ela será formatada; as outras não são tocadas." 18 74 8 "${itens[@]}") || desistir
+    DISCO=/dev/$(lsblk -nro PKNAME "$RAIZ_DEV" | head -n 1)
+}
+
+escolher_esp() {   # partição EFI já existente
+    local nome tipo itens=()
+    while read -r nome tipo; do
+        [[ ${tipo,,} == c12a7328-f81f-11d2-ba4b-00c04fc93ec9 || $tipo == 0xef ]] || continue
+        grep -qxF "$nome" <<< "$(discos_em_uso)" && continue
+        itens+=("$nome" "$(lsblk -dnro SIZE "$nome")")
+    done < <(lsblk -nrpo NAME,PARTTYPE)
+    if ((${#itens[@]} == 0)); then
+        avisar "Este computador iniciou em modo UEFI, mas não há partição EFI. Crie uma (FAT32, 512 MB) ou use a instalação em disco inteiro."
+        desistir "Sem partição EFI."
+    fi
+    if ((${#itens[@]} == 2)); then ESP_DEV=${itens[0]}
+    else ESP_DEV=$(tela --menu "Qual partição EFI usar? Ela NÃO será formatada." 16 74 6 "${itens[@]}") || desistir; fi
+}
+
+confirmar() {   # confirmar TEXTO: só segue se a pessoa digitar APAGAR
+    local r
+    while :; do
+        r=$(tela --inputbox "$1
+
+Para continuar, digite APAGAR em maiúsculas:" 20 74) || desistir
+        [[ $r == APAGAR ]] && return 0
+        avisar "Texto diferente de APAGAR. Nada foi alterado."
+    done
+}
+
+# --- perguntas ------------------------------------------------------------------
+
+perguntar_conta() {
+    local s1 s2
+    while :; do
+        USUARIO=$(tela --inputbox "Nome do usuário (letras minúsculas, sem espaço):" 10 70 "$USUARIO_ISO") || desistir
+        if [[ ! $USUARIO =~ ^[a-z_][a-z0-9_-]{0,30}$ ]]; then avisar "Nome de usuário inválido."
+        elif [[ $USUARIO != "$USUARIO_ISO" ]] && grep -q "^$USUARIO:" "$ORIGEM/etc/passwd"; then avisar "Esse nome já é usado pelo sistema."
+        else break; fi
+    done
+    while :; do
+        s1=$(tela --passwordbox "Senha para $USUARIO (vale também para o root).
+O acesso por SSH fica ativo: use uma senha forte." 10 70) || desistir
+        s2=$(tela --passwordbox "Repita a senha:" 10 70) || desistir
+        if ((${#s1} < 4)); then avisar "Use pelo menos 4 caracteres."
+        elif [[ $s1 != "$s2" ]]; then avisar "As senhas são diferentes."
+        else SENHA=$s1; break; fi
+    done
+    while :; do
+        MAQUINA=$(tela --inputbox "Nome deste computador na rede:" 10 70 "@MAQUINA@") || desistir
+        [[ $MAQUINA =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] && break
+        avisar "Use só letras, números e hífen."
+    done
+}
+
+# --- instalação -----------------------------------------------------------------
+
+passo() { PASSO=$1; echo "== $1" >> "$LOG"; if [[ $AUTO == sim ]]; then echo "$1"; return; fi; whiptail --title "$TITULO" --infobox "$1" 8 70; }
+
+particionar_disco() {
+    local p partes
+    passo "Preparando $DISCO..."
+    for p in $(lsblk -nrpo NAME "$DISCO" | tail -n +2); do
+        swapoff "$p" 2>/dev/null || true
+        umount "$p" 2>/dev/null || true
+        wipefs -a "$p" >> "$LOG" 2>&1 || true
+    done
+    wipefs -a "$DISCO" >> "$LOG" 2>&1
+    # Serve para BIOS e UEFI: o disco pode mudar de máquina ou de modo depois.
+    sfdisk --wipe always --wipe-partitions always "$DISCO" >> "$LOG" 2>&1 <<FIM
+label: gpt
+size=2MiB, type=21686148-6449-6E6F-744E-656564454649, name="BIOS"
+size=512MiB, type=C12A7328-F81F-11D2-BA4B-00C04FC93EC9, name="EFI"
+type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709, name="@ID_DISTRO@"
+FIM
+    udevadm settle --timeout=20 || true
+    sleep 1
+    mapfile -t partes < <(lsblk -nrpo NAME,TYPE "$DISCO" | awk '$2=="part" {print $1}' | sort -V)
+    ((${#partes[@]} == 3)) || { echo "esperava 3 partições, encontrei ${#partes[@]}" >> "$LOG"; false; }
+    ESP_DEV=${partes[1]}
+    RAIZ_DEV=${partes[2]}
+    mkfs.fat -F 32 -n EFI "$ESP_DEV" >> "$LOG" 2>&1
+}
+
+formatar_e_montar() {
+    passo "Formatando $RAIZ_DEV..."
+    # Recursos muito novos do ext4 ficam desligados para o GRUB conseguir ler /boot.
+    mkfs.ext4 -F -q -L "@ID_DISTRO@" -O ^metadata_csum_seed,^orphan_file "$RAIZ_DEV" >> "$LOG" 2>&1
+    udevadm settle --timeout=20 || true
+    mkdir -p "$ALVO"
+    mount "$RAIZ_DEV" "$ALVO"
+    if [[ -n ${ESP_DEV:-} ]]; then
+        mkdir -p "$ALVO/boot/efi"
+        mount "$ESP_DEV" "$ALVO/boot/efi"
+    fi
+}
+
+copiar_sistema() {
+    local total agora pct
+    passo "Calculando o tamanho do sistema..."
+    total=$(du -sxm "$ORIGEM" | cut -f1)
+    cp -a "$ORIGEM/." "$ALVO/" >> "$LOG" 2>&1 &
+    COPIA=$!
+    while kill -0 "$COPIA" 2>/dev/null; do
+        agora=$(df -Pm "$ALVO" | awk 'NR==2 {print $3}')
+        pct=$((agora * 100 / (total + 1)))
+        ((pct > 99)) && pct=99
+        echo "$pct"
+        sleep 1
+    done | if [[ $AUTO == sim ]]; then cat > /dev/null; else whiptail --title "$TITULO" --gauge "Copiando o sistema para o disco..." 8 70 0; fi
+    wait "$COPIA"
+    COPIA=''
+    sync
+}
+
+configurar() {
+    local uuid mem livre
+    passo "Configurando o sistema instalado..."
+    uuid=$(blkid -s UUID -o value "$RAIZ_DEV")
+    {
+        echo "# <dispositivo>  <pasta>  <tipo>  <opcoes>  <dump>  <passo>"
+        echo "UUID=$uuid  /  ext4  defaults,noatime  0  1"
+        if [[ -n ${ESP_DEV:-} ]]; then
+            echo "UUID=$(blkid -s UUID -o value "$ESP_DEV")  /boot/efi  vfat  umask=0077,nofail  0  2"
+        fi
+    } > "$ALVO/etc/fstab"
+
+    mem=$(awk '/^MemTotal/ {print int($2/1024)}' /proc/meminfo)
+    ((mem > 4096)) && mem=4096
+    livre=$(df -Pm "$ALVO" | awk 'NR==2 {print $4}')
+    if ((livre > mem + 4096)) && fallocate -l "${mem}M" "$ALVO/swap.img"; then
+        chmod 600 "$ALVO/swap.img"
+        mkswap "$ALVO/swap.img" >> "$LOG" 2>&1
+        echo "/swap.img  none  swap  defaults  0  0" >> "$ALVO/etc/fstab"
+    fi
+
+    echo "$MAQUINA" > "$ALVO/etc/hostname"
+    sed -i "s/^127\.0\.1\.1.*/127.0.1.1  $MAQUINA/" "$ALVO/etc/hosts"
+    systemd-machine-id-setup --root="$ALVO" >> "$LOG" 2>&1
+
+    mount --rbind /dev "$ALVO/dev"
+    mount --make-rslave "$ALVO/dev"
+    mount -t proc proc "$ALVO/proc"
+    mount -t sysfs sysfs "$ALVO/sys"
+    mount -t tmpfs tmpfs "$ALVO/run"
+    if [[ $UEFI == sim ]]; then mount -t efivarfs efivarfs "$ALVO/sys/firmware/efi/efivars" 2>/dev/null || true; fi
+
+    if [[ $USUARIO != "$USUARIO_ISO" ]]; then
+        chroot "$ALVO" userdel -r "$USUARIO_ISO" >> "$LOG" 2>&1 || true
+        chroot "$ALVO" useradd -m -g users -G wheel,audio,video,input,netdev,cdrom,pipewire -s /bin/bash "$USUARIO" >> "$LOG" 2>&1
+    fi
+    printf '%s:%s\n' "$USUARIO" "$SENHA" root "$SENHA" | chroot "$ALVO" chpasswd >> "$LOG" 2>&1
+
+    # Chaves próprias deste computador, já criadas aqui; na ISO não há nenhuma.
+    chroot "$ALVO" ssh-keygen -A >> "$LOG" 2>&1
+    chroot "$ALVO" systemctl enable sshd.service >> "$LOG" 2>&1
+}
+
+entrada_windows() {   # acrescenta o Windows ao menu, se existir
+    local p uuid tmp
+    if [[ $UEFI == sim ]]; then
+        [[ -e $ALVO/boot/efi/EFI/Microsoft/Boot/bootmgfw.efi ]] || return 0
+        cat <<FIM
+
+menuentry "Windows" {
+    insmod fat
+    insmod chain
+    search --no-floppy --fs-uuid --set=root $(blkid -s UUID -o value "$ESP_DEV")
+    chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
+FIM
+        return 0
+    fi
+    tmp=$(mktemp -d)
+    for p in $(blkid -t TYPE=ntfs -o device); do
+        mount -t ntfs3 -o ro "$p" "$tmp" 2>/dev/null || continue
+        if [[ -e $tmp/bootmgr ]]; then
+            uuid=$(blkid -s UUID -o value "$p")
+            cat <<FIM
+
+menuentry "Windows ($p)" {
+    insmod ntfs
+    insmod ntldr
+    search --no-floppy --fs-uuid --set=root $uuid
+    ntldr /bootmgr
+}
+FIM
+        fi
+        umount "$tmp"
+    done
+    rmdir "$tmp"
+}
+
+instalar_grub() {
+    local uuid partuuid comum
+    passo "Instalando o GRUB..."
+    uuid=$(blkid -s UUID -o value "$RAIZ_DEV")
+    partuuid=$(blkid -s PARTUUID -o value "$RAIZ_DEV")
+    comum="root=PARTUUID=$partuuid rootfstype=ext4 rootwait ro"
+    mkdir -p "$ALVO/boot/grub"
+    {
+        cat <<FIM
+# Gerado pelo instalador. Pode ser editado à mão.
+set default=0
+set timeout=5
+insmod part_gpt
+insmod part_msdos
+insmod ext2
+insmod all_video
+insmod gfxterm
+search --no-floppy --fs-uuid --set=root $uuid
+if loadfont /boot/grub/fonts/unicode.pf2; then
+    set gfxmode=auto
+    terminal_output gfxterm
+fi
+set gfxpayload=keep
+
+menuentry "@NOME_DISTRO@ (modo texto)" {
+    linux /boot/vmlinuz-opc $comum loglevel=4
+}
+menuentry "@NOME_DISTRO@ - seguranca de video (nomodeset)" {
+    linux /boot/vmlinuz-opc $comum nomodeset
+}
+menuentry "@NOME_DISTRO@ - recuperacao (pede a senha do root)" {
+    linux /boot/vmlinuz-opc $comum systemd.unit=rescue.target
+}
+FIM
+        entrada_windows
+        cat <<'FIM'
+
+if [ "$grub_platform" = "efi" ]; then
+menuentry "Configuracao da placa-mae (UEFI)" {
+    fwsetup
+}
+fi
+menuentry "Reiniciar" {
+    reboot
+}
+menuentry "Desligar" {
+    halt
+}
+FIM
+    } > "$ALVO/boot/grub/grub.cfg"
+
+    if [[ $MODO == disco ]]; then
+        chroot "$ALVO" grub-install --target=i386-pc --boot-directory=/boot "$DISCO" >> "$LOG" 2>&1
+        # --removable grava em EFI/BOOT, que toda placa-mãe procura sozinha.
+        chroot "$ALVO" grub-install --target=x86_64-efi --efi-directory=/boot/efi --boot-directory=/boot \
+            --removable --no-nvram >> "$LOG" 2>&1
+        if [[ $UEFI == sim ]]; then
+            chroot "$ALVO" grub-install --target=x86_64-efi --efi-directory=/boot/efi --boot-directory=/boot \
+                --bootloader-id=@ID_DISTRO@ >> "$LOG" 2>&1 ||
+                echo "entrada na UEFI não criada; a placa-mãe usará EFI/BOOT" >> "$LOG"
+        fi
+        return
+    fi
+
+    if [[ $UEFI == sim ]]; then
+        chroot "$ALVO" grub-install --target=x86_64-efi --efi-directory=/boot/efi --boot-directory=/boot \
+            --bootloader-id=@ID_DISTRO@ >> "$LOG" 2>&1
+    elif [[ $GRUB_NO_DISCO == sim ]]; then
+        if ! chroot "$ALVO" grub-install --target=i386-pc --boot-directory=/boot "$DISCO" >> "$LOG" 2>&1; then
+            avisar "O GRUB não coube no início de $DISCO (em discos GPT com BIOS é preciso uma partição \"BIOS boot\" de 2 MB).
+
+O sistema foi copiado, mas precisa ser iniciado por outro GRUB, com:
+  search --fs-uuid --set=root $uuid
+  configfile /boot/grub/grub.cfg"
+        fi
+    fi
+}
+
+# --- roteiro --------------------------------------------------------------------
+
+MODO=${1:-}
+if [[ -z $MODO ]]; then
+    MODO=$(tela --menu "O que você quer fazer?" 14 74 3 \
+        disco    "Usar um disco inteiro (apaga tudo o que há nele)" \
+        particao "Usar uma partição existente (dual boot)") || desistir
+fi
+[[ $MODO == disco || $MODO == particao || $AUTO == sim ]] || { echo "Uso: sudo instalar [disco|particao]" >&2; trap - EXIT; exit 2; }
+
+ESP_DEV='' RAIZ_DEV='' DISCO='' COPIA='' GRUB_NO_DISCO=nao
+if [[ $AUTO == sim ]]; then
+    MODO=disco DISCO=${2:-} USUARIO=${3:-} MAQUINA=${4:-@MAQUINA@}
+    recusar() { echo "$1" >&2; trap - EXIT; exit 2; }
+    [[ -b $DISCO && $(lsblk -dnro TYPE "$DISCO") == disk ]] || recusar "Disco inválido: $DISCO"
+    ! grep -qxF "$DISCO" <<< "$(discos_em_uso)" || recusar "$DISCO é a mídia de instalação."
+    [[ -z $(lsblk -nro MOUNTPOINT "$DISCO" | tr -d '\n') ]] || recusar "$DISCO está em uso."
+    (($(lsblk -dbnro SIZE "$DISCO") >= MIN_GB * 1000000000)) || recusar "$DISCO tem menos de $MIN_GB GB."
+    [[ $USUARIO =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || recusar "Nome de usuário inválido: $USUARIO"
+    [[ $USUARIO == "$USUARIO_ISO" ]] || ! grep -q "^$USUARIO:" "$ORIGEM/etc/passwd" || recusar "$USUARIO já é usado pelo sistema."
+    [[ $MAQUINA =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || recusar "Nome de computador inválido: $MAQUINA"
+    IFS= read -r SENHA || true
+    ((${#SENHA} >= 4)) || recusar "Senha ausente ou com menos de 4 caracteres (ela é lida da entrada padrão)."
+    particionar_disco
+elif [[ $MODO == disco ]]; then
+    escolher_disco
+    perguntar_conta
+    confirmar "ATENÇÃO: tudo em $DISCO será apagado, sem volta.
+
+$(lsblk -no NAME,SIZE,FSTYPE,LABEL "$DISCO" | head -n 9)"
+    particionar_disco
+else
+    escolher_particao
+    if [[ $UEFI == sim ]]; then escolher_esp
+    elif tela --yesno "Instalar o GRUB no início de $DISCO?
+
+Ele substitui o carregador atual desse disco. Um Windows encontrado entra no menu do GRUB.
+Responda Não se você já usa outro GRUB e vai acrescentar a entrada à mão." 14 74; then GRUB_NO_DISCO=sim; fi
+    perguntar_conta
+    confirmar "ATENÇÃO: a partição $RAIZ_DEV será formatada e o conteúdo dela será perdido.
+
+$(lsblk -no NAME,SIZE,FSTYPE,LABEL "$DISCO" | head -n 9)"
+fi
+formatar_e_montar
+copiar_sistema
+configurar
+instalar_grub
+passo "Gravando no disco..."
+cp "$LOG" "$ALVO/var/log/instalador.log"
+chmod 600 "$ALVO/var/log/instalador.log"
+sync
+trap - EXIT
+desmontar
+
+if [[ $AUTO == sim ]]; then echo "Instalação concluída em $DISCO."; exit 0; fi
+if tela --yesno "Instalação concluída.
+
+Usuário: $USUARIO    Computador: $MAQUINA
+
+O sistema inicia em modo texto. Para abrir o XFCE, entre e digite: grafico
+O servidor SSH já está ativo (veja o IP com: ip -br addr).
+
+Retire a mídia de instalação e escolha Sim para reiniciar agora." 17 74; then
+    systemctl reboot
+fi
+clear

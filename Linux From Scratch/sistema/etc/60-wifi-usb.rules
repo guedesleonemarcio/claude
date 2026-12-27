@@ -1,0 +1,3 @@
+# Vários adaptadores Wi-Fi USB (TP-Link e outros com chip Realtek) aparecem primeiro
+# como um CD com o driver do Windows. Ejetar esse CD faz surgir a placa Wi-Fi.
+ACTION=="add", SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="1a2b|a192", RUN+="/usr/bin/eject -s /dev/%k"

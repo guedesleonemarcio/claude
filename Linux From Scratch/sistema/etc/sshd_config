@@ -1,0 +1,16 @@
+# Servidor SSH. Para mudar algo, crie um arquivo em /etc/ssh/sshd_config.d
+# (terminado em .conf): o que estiver lá vale mais do que o que está aqui.
+# Depois: sudo systemctl reload sshd
+Include /etc/ssh/sshd_config.d/*.conf
+
+# O root não entra por SSH: entre com o seu usuário e use sudo.
+PermitRootLogin no
+
+# Entrada por senha ou por chave (ssh-copy-id). Para aceitar só chave:
+#   PasswordAuthentication no
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+UsePAM yes
+
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/libexec/sftp-server

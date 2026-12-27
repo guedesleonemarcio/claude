@@ -1,0 +1,20 @@
+# Coreutils-9.11
+# Livro: https://www.linuxfromscratch.org/lfs/view/13.1-systemd/chapter08/coreutils.html
+FONTES=(coreutils-9.11.tar.xz coreutils-9.11-i18n-1.patch)
+
+construir() {
+patch -Np1 -i ../coreutils-9.11-i18n-1.patch
+
+autoreconf -fv
+automake -af
+FORCE_UNSAFE_CONFIGURE=1 ./configure \
+            --prefix=/usr
+
+make
+
+make install
+
+mv -v /usr/bin/chroot /usr/sbin
+mv -v /usr/share/man/man1/chroot.1 /usr/share/man/man8/chroot.8
+sed -i 's/"1"/"8"/' /usr/share/man/man8/chroot.8
+}

@@ -1,0 +1,21 @@
+# /etc/profile
+if [[ -r /etc/locale.conf ]]; then
+    while IFS='=' read -r nome valor; do
+        case $nome in LANG|LC_*) export "$nome=${valor//\"/}" ;; esac
+    done < /etc/locale.conf
+    unset nome valor
+fi
+
+export PATH=/usr/local/bin:/usr/bin:/usr/sbin
+export EDITOR=vim PAGER=less LESS=-R
+command -v nano > /dev/null && export EDITOR=nano
+export XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+export XDG_CONFIG_DIRS=${XDG_CONFIG_DIRS:-/etc/xdg}
+
+for arquivo in /etc/profile.d/*.sh; do
+    [[ -r $arquivo ]] && source "$arquivo"
+done
+unset arquivo
+
+[[ $- == *i* && -r /etc/bashrc ]] && source /etc/bashrc
+true

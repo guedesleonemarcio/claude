@@ -1,0 +1,6 @@
+# Padrões do ./configure para as etapas suporte, grafico e xfce.
+# Sem -g (os símbolos seriam apagados no fim) e sem rastrear dependências
+# entre arquivos, que só serve para quem recompila várias vezes.
+: "${CFLAGS=-O2 -pipe}"
+: "${CXXFLAGS=-O2 -pipe}"
+: "${enable_dependency_tracking=no}"

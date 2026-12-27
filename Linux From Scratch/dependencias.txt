@@ -1,0 +1,252 @@
+# O que cada pacote precisa esperar para ser compilado junto com outros da mesma etapa.
+# Formato: RECEITA: receitas anteriores da mesma etapa, separadas por espaço.
+# Vem do livro (dependências exigidas, recomendadas e opcionais) e do que cada código-fonte procura.
+# Etapa que não aparece aqui é compilada um pacote por vez. Receita nova, fora desta lista,
+# espera todas as anteriores e segura todas as seguintes.
+10-cruzado/0010-binutils-pass1:
+10-cruzado/0020-gcc-pass1: 0010-binutils-pass1
+10-cruzado/0030-linux-headers: 0020-gcc-pass1
+10-cruzado/0040-glibc: 0030-linux-headers
+10-cruzado/0050-libstdc++: 0040-glibc
+10-cruzado/0060-m4: 0050-libstdc++
+10-cruzado/0070-ncurses: 0060-m4
+10-cruzado/0080-bash: 0070-ncurses
+10-cruzado/0090-coreutils: 0060-m4
+10-cruzado/0100-diffutils: 0060-m4
+10-cruzado/0110-file: 0060-m4
+10-cruzado/0120-findutils: 0060-m4
+10-cruzado/0130-gawk: 0070-ncurses
+10-cruzado/0140-grep: 0060-m4
+10-cruzado/0150-gzip: 0060-m4
+10-cruzado/0160-make: 0060-m4
+10-cruzado/0170-patch: 0060-m4
+10-cruzado/0180-sed: 0060-m4
+10-cruzado/0190-tar: 0060-m4
+10-cruzado/0200-xz: 0110-file
+10-cruzado/0210-binutils-pass2: 0080-bash 0090-coreutils 0100-diffutils 0120-findutils 0130-gawk 0140-grep 0150-gzip 0160-make 0170-patch 0180-sed 0190-tar 0200-xz
+10-cruzado/0220-gcc-pass2: 0210-binutils-pass2
+40-suporte/0010-which:
+40-suporte/0020-linux-pam: 0010-which
+40-suporte/0030-shadow-pam: 0020-linux-pam
+40-suporte/0040-systemd-pam: 0030-shadow-pam
+40-suporte/0050-sudo: 0040-systemd-pam
+40-suporte/0060-libtasn1: 0050-sudo
+40-suporte/0070-p11-kit: 0060-libtasn1
+40-suporte/0080-make-ca: 0070-p11-kit
+40-suporte/0090-libunistring: 0050-sudo
+40-suporte/0100-libidn2: 0090-libunistring
+40-suporte/0110-libpsl: 0100-libidn2
+40-suporte/0120-libxml2: 0050-sudo
+40-suporte/0130-libxslt: 0070-p11-kit 0110-libpsl 0120-libxml2
+40-suporte/0140-nghttp2: 0120-libxml2
+40-suporte/0150-curl: 0080-make-ca 0110-libpsl 0140-nghttp2
+40-suporte/0160-libarchive: 0120-libxml2
+40-suporte/0170-libuv: 0150-curl
+40-suporte/0180-cmake: 0130-libxslt 0160-libarchive 0170-libuv
+40-suporte/0190-popt: 0050-sudo
+40-suporte/0200-slang: 0050-sudo
+40-suporte/0210-gpm: 0050-sudo
+40-suporte/0220-newt: 0190-popt 0200-slang 0210-gpm
+40-suporte/0230-hwdata: 0050-sudo
+40-suporte/0240-pciutils: 0230-hwdata
+40-suporte/0250-libusb: 0050-sudo
+40-suporte/0260-usbutils: 0230-hwdata 0250-libusb
+40-suporte/0270-dosfstools: 0050-sudo
+40-suporte/0280-efivar: 0050-sudo
+40-suporte/0290-efibootmgr: 0190-popt 0280-efivar
+40-suporte/0300-nasm: 0050-sudo
+40-suporte/0310-libyaml: 0050-sudo
+40-suporte/0320-Cython: 0080-make-ca 0130-libxslt 0310-libyaml
+40-suporte/0330-PyYAML: 0320-Cython
+40-suporte/0340-Mako: 0320-Cython
+40-suporte/0350-glib2: 0330-PyYAML 0340-Mako
+40-suporte/0360-libgudev: 0350-glib2
+40-suporte/0370-duktape: 0050-sudo
+40-suporte/0380-polkit: 0350-glib2 0370-duktape
+40-suporte/0390-libndp: 0050-sudo
+40-suporte/0400-libnl: 0050-sudo
+40-suporte/0410-nspr: 0050-sudo
+40-suporte/0420-nss: 0180-cmake 0410-nspr
+40-suporte/0430-wpa_supplicant: 0120-libxml2 0400-libnl
+40-suporte/0440-iw: 0400-libnl
+40-suporte/0450-networkmanager: 0220-newt 0380-polkit 0390-libndp 0420-nss 0430-wpa_supplicant
+40-suporte/0455-openssh: 0150-curl
+40-suporte/0460-nano: 0050-sudo
+40-suporte/0470-alsa-lib: 0180-cmake
+40-suporte/0480-alsa-utils: 0470-alsa-lib
+40-suporte/0490-lua: 0050-sudo
+40-suporte/0500-libical: 0180-cmake 0350-glib2
+40-suporte/0510-sbc: 0050-sudo
+40-suporte/0520-bluez: 0450-networkmanager 0470-alsa-lib 0500-libical
+40-suporte/0530-opus: 0050-sudo
+50-grafico/0010-util-macros:
+50-grafico/0020-xorgproto: 0010-util-macros
+50-grafico/0030-libXau: 0020-xorgproto
+50-grafico/0040-libXdmcp: 0020-xorgproto
+50-grafico/0050-xcb-proto: 0020-xorgproto
+50-grafico/0060-libxcb: 0030-libXau 0040-libXdmcp 0050-xcb-proto
+50-grafico/0070-libpng: 0020-xorgproto
+50-grafico/0080-freetype2: 0070-libpng
+50-grafico/0090-fontconfig: 0080-freetype2
+50-grafico/0100-xtrans: 0060-libxcb 0090-fontconfig
+50-grafico/0110-libX11: 0060-libxcb 0090-fontconfig
+50-grafico/0120-libXext: 0110-libX11
+50-grafico/0130-libFS: 0100-xtrans
+50-grafico/0140-libICE: 0100-xtrans
+50-grafico/0150-libSM: 0140-libICE
+50-grafico/0160-libXScrnSaver: 0120-libXext
+50-grafico/0170-libXt: 0110-libX11 0150-libSM
+50-grafico/0180-libXmu: 0120-libXext 0170-libXt
+50-grafico/0190-libXpm: 0120-libXext 0170-libXt
+50-grafico/0200-libXaw: 0180-libXmu 0190-libXpm
+50-grafico/0210-libXfixes: 0110-libX11
+50-grafico/0220-libXcomposite: 0210-libXfixes
+50-grafico/0230-libXrender: 0110-libX11
+50-grafico/0240-libXcursor: 0210-libXfixes 0230-libXrender
+50-grafico/0250-libXdamage: 0210-libXfixes
+50-grafico/0260-libfontenc: 0060-libxcb 0090-fontconfig
+50-grafico/0270-libXfont2: 0100-xtrans 0260-libfontenc
+50-grafico/0280-libXft: 0230-libXrender
+50-grafico/0290-libXi: 0120-libXext 0210-libXfixes
+50-grafico/0300-libXinerama: 0120-libXext
+50-grafico/0310-libXrandr: 0120-libXext 0230-libXrender
+50-grafico/0320-libXres: 0120-libXext
+50-grafico/0330-libXtst: 0290-libXi
+50-grafico/0340-libXv: 0120-libXext
+50-grafico/0350-libXvMC: 0340-libXv
+50-grafico/0360-libXxf86dga: 0120-libXext
+50-grafico/0370-libXxf86vm: 0120-libXext
+50-grafico/0380-libpciaccess: 0060-libxcb 0090-fontconfig
+50-grafico/0390-libxkbfile: 0110-libX11
+50-grafico/0400-libxshmfence: 0060-libxcb 0090-fontconfig
+50-grafico/0410-libXpresent: 0210-libXfixes 0310-libXrandr
+50-grafico/0420-xcb-util: 0060-libxcb
+50-grafico/0430-xcb-util-image: 0420-xcb-util
+50-grafico/0440-xcb-util-keysyms: 0420-xcb-util
+50-grafico/0450-xcb-util-renderutil: 0420-xcb-util
+50-grafico/0460-xcb-util-wm: 0420-xcb-util
+50-grafico/0470-xcb-util-cursor: 0430-xcb-util-image 0450-xcb-util-renderutil
+50-grafico/0480-libdrm: 0130-libFS 0160-libXScrnSaver 0200-libXaw 0220-libXcomposite 0240-libXcursor 0250-libXdamage 0270-libXfont2 0280-libXft 0300-libXinerama 0320-libXres 0330-libXtst 0350-libXvMC 0360-libXxf86dga 0370-libXxf86vm 0380-libpciaccess 0390-libxkbfile 0400-libxshmfence 0410-libXpresent
+50-grafico/0490-wayland: 0020-xorgproto
+50-grafico/0500-wayland-protocols: 0490-wayland
+50-grafico/0510-spirv-headers: 0020-xorgproto
+50-grafico/0520-spirv-tools: 0510-spirv-headers
+50-grafico/0530-glslang: 0520-spirv-tools
+50-grafico/0540-vulkan-headers: 0020-xorgproto
+50-grafico/0550-vulkan-loader: 0130-libFS 0160-libXScrnSaver 0200-libXaw 0220-libXcomposite 0240-libXcursor 0250-libXdamage 0270-libXfont2 0280-libXft 0300-libXinerama 0320-libXres 0330-libXtst 0350-libXvMC 0360-libXxf86dga 0370-libXxf86vm 0380-libpciaccess 0390-libxkbfile 0400-libxshmfence 0410-libXpresent 0490-wayland 0540-vulkan-headers
+50-grafico/0560-libdisplay-info: 0020-xorgproto
+50-grafico/0570-llvm: 0020-xorgproto
+50-grafico/0580-libva: 0480-libdrm 0490-wayland
+50-grafico/0590-mesa: 0440-xcb-util-keysyms 0500-wayland-protocols 0530-glslang 0550-vulkan-loader 0560-libdisplay-info 0570-llvm 0580-libva
+50-grafico/0600-xbitmaps: 0020-xorgproto
+50-grafico/0610-iceauth: 0590-mesa 0600-xbitmaps
+50-grafico/0620-mkfontscale: 0590-mesa 0600-xbitmaps
+50-grafico/0630-sessreg: 0590-mesa 0600-xbitmaps
+50-grafico/0640-setxkbmap: 0590-mesa 0600-xbitmaps
+50-grafico/0650-smproxy: 0590-mesa 0600-xbitmaps
+50-grafico/0660-xauth: 0590-mesa 0600-xbitmaps
+50-grafico/0670-xcursorgen: 0590-mesa 0600-xbitmaps
+50-grafico/0680-xdpyinfo: 0590-mesa 0600-xbitmaps
+50-grafico/0690-xev: 0590-mesa 0600-xbitmaps
+50-grafico/0700-xhost: 0590-mesa 0600-xbitmaps
+50-grafico/0710-xinput: 0590-mesa 0600-xbitmaps
+50-grafico/0720-xkbcomp: 0590-mesa 0600-xbitmaps
+50-grafico/0730-xkill: 0590-mesa 0600-xbitmaps
+50-grafico/0740-xlsclients: 0590-mesa 0600-xbitmaps
+50-grafico/0750-xmessage: 0590-mesa 0600-xbitmaps
+50-grafico/0760-xmodmap: 0590-mesa 0600-xbitmaps
+50-grafico/0770-xprop: 0590-mesa 0600-xbitmaps
+50-grafico/0780-xrandr: 0640-setxkbmap 0680-xdpyinfo 0690-xev 0710-xinput
+50-grafico/0790-xrdb: 0590-mesa 0600-xbitmaps
+50-grafico/0800-xset: 0590-mesa 0600-xbitmaps
+50-grafico/0810-xsetroot: 0590-mesa 0600-xbitmaps
+50-grafico/0820-xvinfo: 0590-mesa 0600-xbitmaps
+50-grafico/0830-xwininfo: 0460-xcb-util-wm 0590-mesa 0600-xbitmaps
+50-grafico/0840-xcursor-themes: 0610-iceauth 0620-mkfontscale 0630-sessreg 0650-smproxy 0660-xauth 0670-xcursorgen 0700-xhost 0720-xkbcomp 0730-xkill 0740-xlsclients 0750-xmessage 0760-xmodmap 0770-xprop 0780-xrandr 0790-xrdb 0800-xset 0810-xsetroot 0820-xvinfo 0830-xwininfo
+50-grafico/0850-font-util: 0840-xcursor-themes
+50-grafico/0860-encodings: 0850-font-util
+50-grafico/0870-font-alias: 0850-font-util
+50-grafico/0880-font-adobe-utopia-type1: 0850-font-util
+50-grafico/0890-font-bh-ttf: 0850-font-util
+50-grafico/0900-font-bh-type1: 0850-font-util
+50-grafico/0910-font-ibm-type1: 0850-font-util
+50-grafico/0920-font-misc-ethiopic: 0850-font-util
+50-grafico/0930-font-xfree86-type1: 0850-font-util
+50-grafico/0940-links-de-fontes: 0840-xcursor-themes
+50-grafico/0950-fontes-dejavu: 0090-fontconfig
+50-grafico/0960-xkeyboard-config: 0610-iceauth 0620-mkfontscale 0630-sessreg 0650-smproxy 0660-xauth 0670-xcursorgen 0700-xhost 0720-xkbcomp 0730-xkill 0740-xlsclients 0750-xmessage 0760-xmodmap 0770-xprop 0780-xrandr 0790-xrdb 0800-xset 0810-xsetroot 0820-xvinfo 0830-xwininfo
+50-grafico/0970-libxkbcommon: 0960-xkeyboard-config
+50-grafico/0980-libepoxy: 0590-mesa
+50-grafico/0990-libxcvt: 0020-xorgproto
+50-grafico/1000-pixman: 0070-libpng
+50-grafico/1010-xorg-server: 0470-xcb-util-cursor 0860-encodings 0870-font-alias 0880-font-adobe-utopia-type1 0890-font-bh-ttf 0900-font-bh-type1 0910-font-ibm-type1 0920-font-misc-ethiopic 0930-font-xfree86-type1 0940-links-de-fontes 0950-fontes-dejavu 0960-xkeyboard-config 0980-libepoxy 0990-libxcvt 1000-pixman
+50-grafico/1020-mtdev: 0020-xorgproto
+50-grafico/1030-libevdev: 1010-xorg-server 1020-mtdev
+50-grafico/1040-libinput: 1030-libevdev
+50-grafico/1050-xf86-input-libinput: 1040-libinput
+50-grafico/1060-xinit: 0130-libFS 0160-libXScrnSaver 0200-libXaw 0220-libXcomposite 0240-libXcursor 0250-libXdamage 0270-libXfont2 0280-libXft 0300-libXinerama 0320-libXres 0330-libXtst 0350-libXvMC 0360-libXxf86dga 0370-libXxf86vm 0380-libpciaccess 0390-libxkbfile 0400-libxshmfence 0410-libXpresent
+50-grafico/1070-fribidi: 0020-xorgproto
+50-grafico/1080-harfbuzz: 0590-mesa
+50-grafico/1090-cairo: 1040-libinput 1080-harfbuzz
+50-grafico/1100-pango: 1070-fribidi 1090-cairo
+50-grafico/1110-shared-mime-info: 0020-xorgproto
+50-grafico/1120-desktop-file-utils: 0020-xorgproto
+50-grafico/1130-libjpeg: 0020-xorgproto
+50-grafico/1140-gdk-pixbuf: 0070-libpng 1110-shared-mime-info 1130-libjpeg
+50-grafico/1150-gsettings-desktop-schemas: 0020-xorgproto
+50-grafico/1160-at-spi2-core: 0130-libFS 0160-libXScrnSaver 0200-libXaw 0220-libXcomposite 0240-libXcursor 0250-libXdamage 0270-libXfont2 0280-libXft 0300-libXinerama 0320-libXres 0330-libXtst 0350-libXvMC 0360-libXxf86dga 0370-libXxf86vm 0380-libpciaccess 0390-libxkbfile 0400-libxshmfence 0410-libXpresent 1150-gsettings-desktop-schemas
+50-grafico/1170-iso-codes: 0020-xorgproto
+50-grafico/1180-gtk3: 0970-libxkbcommon 1050-xf86-input-libinput 1100-pango 1140-gdk-pixbuf 1160-at-spi2-core 1170-iso-codes
+50-grafico/1190-hicolor-icon-theme: 1180-gtk3
+50-grafico/1200-rust-binario: 1080-harfbuzz
+50-grafico/1210-cargo-c: 1200-rust-binario
+50-grafico/1220-librsvg: 1100-pango 1140-gdk-pixbuf 1210-cargo-c
+50-grafico/1230-adwaita-icon-theme: 1180-gtk3 1220-librsvg
+50-grafico/1240-lxde-icon-theme: 1180-gtk3
+60-xfce/0010-startup-notification:
+60-xfce/0020-libxklavier:
+60-xfce/0030-libogg:
+60-xfce/0040-libvorbis: 0030-libogg
+60-xfce/0041-flac: 0030-libogg
+60-xfce/0042-libsndfile: 0040-libvorbis 0041-flac
+60-xfce/0043-libpulse: 0042-libsndfile
+60-xfce/0044-pipewire: 0043-libpulse
+60-xfce/0045-wireplumber: 0044-pipewire
+60-xfce/0050-libcanberra: 0044-pipewire
+60-xfce/0060-libnotify:
+60-xfce/0070-upower:
+60-xfce/0080-libxfce4util:
+60-xfce/0090-xfconf: 0080-libxfce4util
+60-xfce/0100-libxfce4ui: 0010-startup-notification 0090-xfconf
+60-xfce/0110-exo: 0100-libxfce4ui
+60-xfce/0120-garcon: 0100-libxfce4ui
+60-xfce/0130-libwnck: 0010-startup-notification
+60-xfce/0140-xfce4-dev-tools:
+60-xfce/0150-libxfce4windowing: 0130-libwnck 0140-xfce4-dev-tools
+60-xfce/0160-xfce4-panel: 0110-exo 0120-garcon 0150-libxfce4windowing
+60-xfce/0170-thunar: 0060-libnotify 0160-xfce4-panel
+60-xfce/0180-tumbler: 0170-thunar
+60-xfce/0190-xfce4-appfinder: 0120-garcon
+60-xfce/0200-xfce4-power-manager: 0060-libnotify 0070-upower 0160-xfce4-panel
+60-xfce/0210-xfce4-settings: 0020-libxklavier 0050-libcanberra 0060-libnotify 0070-upower 0110-exo 0120-garcon
+60-xfce/0220-xfdesktop: 0170-thunar
+60-xfce/0230-xfwm4: 0100-libxfce4ui 0130-libwnck
+60-xfce/0240-xfce4-session: 0220-xfdesktop
+60-xfce/0250-xfce4-notifyd: 0050-libcanberra 0060-libnotify 0160-xfce4-panel
+60-xfce/0255-keybinder:
+60-xfce/0256-xfce4-pulseaudio-plugin: 0050-libcanberra 0060-libnotify 0160-xfce4-panel 0255-keybinder
+60-xfce/0260-fast_float:
+60-xfce/0270-fmt:
+60-xfce/0280-simdutf:
+60-xfce/0290-vte: 0260-fast_float 0270-fmt 0280-simdutf
+60-xfce/0300-xfce4-terminal: 0100-libxfce4ui 0290-vte
+60-xfce/0310-gtksourceview4:
+60-xfce/0320-mousepad: 0100-libxfce4ui 0310-gtksourceview4
+60-xfce/0330-libexif: 0170-thunar
+60-xfce/0340-ristretto: 0180-tumbler 0330-libexif
+60-xfce/0350-xdg-user-dirs:
+60-xfce/0360-pycairo: 0070-upower
+60-xfce/0370-pygobject: 0360-pycairo
+60-xfce/0380-blueman: 0043-libpulse 0170-thunar 0370-pygobject
+60-xfce/0390-ffmpeg: 0044-pipewire
+60-xfce/0400-firefox:

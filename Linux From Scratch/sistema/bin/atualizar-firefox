@@ -1,0 +1,28 @@
+#!/bin/bash
+# Troca o Firefox pela versão ESR mais nova, baixada da Mozilla e conferida.
+set -euo pipefail
+((EUID == 0)) || exec sudo "$0" "$@"
+FTP=https://archive.mozilla.org/pub/firefox/releases
+baixar() { curl -fsSL --retry 3 --connect-timeout 20 "$@"; }
+
+atual=$(sed -n 's/^Version=//p' /opt/firefox/application.ini)
+nova=$(baixar https://product-details.mozilla.org/1.0/firefox_versions.json |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["FIREFOX_ESR"])')
+[[ $nova =~ ^[0-9.]+esr$ ]] || { echo "Não consegui descobrir a versão mais nova." >&2; exit 1; }
+if [[ ${nova%esr} == "$atual" ]]; then echo "O Firefox já está na versão mais nova ($atual)."; exit 0; fi
+
+T=$(mktemp -d /opt/firefox-nova.XXXXXX)
+trap 'rm -rf "${T:?}"' EXIT
+arquivo=linux-x86_64/pt-BR/firefox-$nova.tar.xz
+echo "Baixando o Firefox $nova (o atual é o $atual)..."
+hash=$(baixar "$FTP/$nova/SHA256SUMS" | awk -v a="$arquivo" '$2 == a {print $1}')
+baixar -o "$T/firefox.tar.xz" "$FTP/$nova/$arquivo"
+[[ -n $hash && $(sha256sum < "$T/firefox.tar.xz" | cut -d' ' -f1) == "$hash" ]] ||
+    { echo "O arquivo baixado não confere; nada foi trocado." >&2; exit 1; }
+
+tar --no-same-owner -xf "$T/firefox.tar.xz" -C "$T"
+"$T/firefox/firefox" --version
+cp /opt/firefox/distribution/policies.json "$T/firefox/distribution/policies.json"
+mv /opt/firefox "$T/antigo"
+mv "$T/firefox" /opt/firefox
+echo "Pronto. Se o Firefox estiver aberto, feche e abra de novo."

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Encerra o XFCE e volta ao modo texto.
+if ! pgrep -u "$(id -u)" -x Xorg > /dev/null; then
+    echo "Você já está em modo texto. Para abrir o XFCE: grafico"
+    exit 0
+fi
+if [[ -n $DISPLAY ]] && xfce4-session-logout --logout --fast 2>/dev/null; then exit 0; fi
+pkill -TERM -u "$(id -u)" -x xfce4-session || pkill -TERM -u "$(id -u)" -x Xorg

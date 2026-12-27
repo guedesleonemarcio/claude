@@ -1,0 +1,15 @@
+#!/bin/bash
+# Roda no tty1 quando a ISO é iniciada por uma das opções "Instalar" do GRUB.
+feito=/run/opc-instalador-feito
+if [[ ! -e $feito ]]; then
+    touch "$feito"
+    modo=disco
+    for p in $(< /proc/cmdline); do [[ $p == opc.instalar=* ]] && modo=${p#*=}; done
+    sleep 2                      # deixa passar as últimas mensagens do início
+    export TERM=linux LANG=C.UTF-8 PATH=/usr/bin:/usr/sbin
+    clear
+    /usr/bin/instalar "$modo"
+    echo
+    echo "Para abrir o instalador de novo: sudo instalar"
+fi
+exec login -f @USUARIO@

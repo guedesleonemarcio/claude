@@ -1,0 +1,82 @@
+#!/usr/bin/bash
+# Início da ISO: acha a mídia pelo rótulo, monta o squashfs com uma camada
+# gravável na RAM por cima e entrega o controle ao systemd.
+export PATH=/usr/bin:/usr/sbin
+
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=755 tmpfs /run
+exec < /dev/console > /dev/console 2>&1
+
+ROTULO=@ROTULO_ISO@
+TORAM=nao INSTALAR=''
+for p in $(< /proc/cmdline); do
+    case $p in
+        opc.rotulo=*)   ROTULO=${p#*=} ;;
+        opc.toram)      TORAM=sim ;;
+        opc.instalar=*) INSTALAR=${p#*=} ;;
+    esac
+done
+
+socorro() {
+    echo
+    echo "ERRO: $*"
+    echo "Discos vistos pelo kernel:"
+    blkid -c /dev/null || cat /proc/partitions
+    echo "Abrindo um terminal de emergência. Para reiniciar: Ctrl+Alt+Del."
+    while :; do bash --norc -i; sleep 1; done
+}
+
+mkdir -p /run/live/midia /run/live/sistema /run/live/gravavel /raiz
+echo "Procurando a mídia do @NOME_DISTRO@..."
+achou=''
+for ((i = 0; i < 60; i++)); do
+    for d in $(blkid -c /dev/null -t LABEL="$ROTULO" -o device); do
+        mount -t iso9660 -o ro "$d" /run/live/midia 2>/dev/null || continue
+        if [[ -s /run/live/midia/live/sistema.squashfs ]]; then achou=$d; break 2; fi
+        umount /run/live/midia
+    done
+    sleep 1
+done
+[[ -n $achou ]] || socorro "mídia com o rótulo $ROTULO não encontrada em 60 segundos"
+imagem=/run/live/midia/live/sistema.squashfs
+
+if [[ $TORAM == sim ]]; then
+    precisa=$(( $(stat -c %s "$imagem") / 1048576 ))
+    while read -r chave valor _; do [[ $chave == MemAvailable: ]] && livre=$((valor / 1024)); done < /proc/meminfo
+    if ((livre > precisa + 1024)); then
+        echo "Copiando $precisa MB para a memória..."
+        mkdir -p /run/live/ram
+        mount -t tmpfs -o size=$((precisa + 64))M tmpfs /run/live/ram
+        if cp "$imagem" /run/live/ram/sistema.squashfs; then
+            imagem=/run/live/ram/sistema.squashfs
+            umount /run/live/midia && echo "A mídia já pode ser retirada."
+        else
+            umount /run/live/ram
+            echo "A cópia falhou; continuando pela mídia."
+        fi
+    else
+        echo "Memória insuficiente para copiar ($livre MB livres); continuando pela mídia."
+    fi
+fi
+
+mount -t squashfs -o loop,ro "$imagem" /run/live/sistema || socorro "não consegui abrir o sistema compactado"
+mount -t tmpfs -o mode=755,size=60% tmpfs /run/live/gravavel || socorro "sem memória para a camada gravável"
+mkdir -p /run/live/gravavel/{dados,trabalho}
+mount -t overlay -o lowerdir=/run/live/sistema,upperdir=/run/live/gravavel/dados,workdir=/run/live/gravavel/trabalho \
+    overlay /raiz || socorro "não consegui montar a camada gravável"
+
+# Só na sessão ao vivo: o tty1 entra direto, ou abre o instalador.
+mkdir -p /raiz/etc/systemd/system/getty@tty1.service.d
+if [[ -n $INSTALAR ]]; then
+    comando='/usr/sbin/agetty --noclear --skip-login --login-program /usr/libexec/opc/instalador-tty %I $TERM'
+else
+    comando='/usr/sbin/agetty --noclear --autologin @USUARIO@ %I $TERM'
+fi
+printf '[Service]\nExecStart=\nExecStart=-%s\n' "$comando" > /raiz/etc/systemd/system/getty@tty1.service.d/ao-vivo.conf
+
+shopt -s execfail      # sem isto, uma falha aqui viraria kernel panic
+# shellcheck disable=SC2093
+exec switch_root /raiz /usr/lib/systemd/systemd
+socorro "switch_root falhou"
